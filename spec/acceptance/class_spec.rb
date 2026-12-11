@@ -92,4 +92,94 @@ describe 'logrotate class' do
       end
     end
   end
+
+  context 'with the config hash' do
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<-PUPPET
+        class { 'logrotate':
+          config => {
+            rotate        => 3,
+            rotate_every  => 'day',
+            compress      => true,
+            delaycompress => true,
+            create        => true,
+            create_mode   => '0644',
+            create_owner  => 'root',
+            create_group  => 'root',
+            dateext       => true,
+            dateformat    => '-%Y%m%d',
+            maxage        => 14,
+            missingok     => true,
+            ifempty       => false,
+            sharedscripts => true,
+            postrotate    => 'touch /var/log/acceptance-config.postrotate',
+          },
+        }
+        PUPPET
+      end
+    end
+
+    describe file('/etc/logrotate.conf') do
+      it { is_expected.to be_file }
+      it { is_expected.to be_mode 644 }
+      its(:content) { is_expected.to match(%r{^rotate 3$}) }
+      its(:content) { is_expected.to match(%r{^daily$}) }
+      its(:content) { is_expected.to match(%r{^compress$}) }
+      its(:content) { is_expected.to match(%r{^delaycompress$}) }
+      its(:content) { is_expected.to match(%r{^create 0644 root root$}) }
+      its(:content) { is_expected.to match(%r{^dateext$}) }
+      its(:content) { is_expected.to match(%r{^dateformat -%Y%m%d$}) }
+      its(:content) { is_expected.to match(%r{^maxage 14$}) }
+      its(:content) { is_expected.to match(%r{^missingok$}) }
+      its(:content) { is_expected.to match(%r{^notifempty$}) }
+      its(:content) { is_expected.to match(%r{^sharedscripts$}) }
+      its(:content) { is_expected.to match(%r{^include /etc/logrotate\.d$}) }
+      its(:content) { is_expected.to match(%r{^postrotate\n  touch /var/log/acceptance-config\.postrotate\nendscript$}) }
+    end
+
+    describe command('logrotate -d /etc/logrotate.conf') do
+      its(:exit_status) { is_expected.to eq 0 }
+      its(:stdout) { is_expected.not_to match(%r{error}i) }
+      its(:stderr) { is_expected.not_to match(%r{error}i) }
+    end
+  end
+
+  context 'with the rules hash' do
+    it_behaves_like 'an idempotent resource' do
+      let(:manifest) do
+        <<-PUPPET
+        file { '/var/log/acceptance-rules':
+          ensure => directory,
+        }
+
+        class { 'logrotate':
+          rules => {
+            'acceptance_rules' => {
+              path      => '/var/log/acceptance-rules/app.log',
+              rotate    => 3,
+              compress  => true,
+              missingok => true,
+            },
+          },
+        }
+        PUPPET
+      end
+    end
+
+    describe file('/etc/logrotate.d/acceptance_rules') do
+      it { is_expected.to be_file }
+      it { is_expected.to be_mode 644 }
+      its(:content) { is_expected.to match(%r{^/var/log/acceptance-rules/app\.log \{$}) }
+      its(:content) { is_expected.to match(%r{^  rotate 3$}) }
+      its(:content) { is_expected.to match(%r{^  compress$}) }
+      its(:content) { is_expected.to match(%r{^  missingok$}) }
+    end
+
+    describe command('logrotate -d /etc/logrotate.d/acceptance_rules') do
+      its(:exit_status) { is_expected.to eq 0 }
+      its(:stdout) { is_expected.not_to match(%r{error}i) }
+      its(:stderr) { is_expected.not_to match(%r{error}i) }
+    end
+  end
 end
